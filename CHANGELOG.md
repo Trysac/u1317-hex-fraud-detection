@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- feat: add a pure-domain fraud rule engine (velocity, amount, pattern) with a Kafka Streams adapter and hexagonal layering
 - Initial project structure from the factory utility template.

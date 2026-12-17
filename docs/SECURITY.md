@@ -2,20 +2,33 @@
 
 ## Threat model
 
-`io.github.trysac:hex-fraud-detection` is a pure library without I/O. The main risks are:
+`io.github.trysac:hex-fraud-detection` is a library. The `domain` and `application` packages perform
+no I/O; only `adapters.messaging` builds a Kafka Streams `Topology` (it does not start it) and
+`adapters.console` writes alerts to a `PrintStream`.
 
-- **Supply chain**: a compromised dependency, Maven plugin or CI action. Mitigation: standard
-  library only, every plugin and dependency pinned to an exact version in `pom.xml`, OSV-Scanner
-  over every artifact Maven resolves and over `pom.xml` in the gates, Dependabot weekly updates,
-  actions pinned by commit SHA, minimal workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: command injection, unsafe deserialization, disabled TLS verification.
-  Mitigation: Error Prone and javac `-Xlint:all` with warnings as errors, and the factory's Semgrep
-  rules (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never deserialize untrusted bytes with `ObjectInputStream`;
-  never start a shell with untrusted data.
+Defended:
+
+- Input validation. `Transaction`, `FraudAlert`, `RuleViolation`, `RuleSettings`, `AmountThreshold`
+  and `PatternRule` reject blank, null or non-positive input in their constructors with
+  `IllegalArgumentException` or `NullPointerException`.
+- Size limits. Identifiers are capped at 64 characters, evidence and rule violations at 200
+  characters, encoded topic records at 512 characters. `Codecs` rejects oversized records and wrong
+  field counts with `IllegalArgumentException`.
+- No injection surface. The library does not start a shell, does not use `ObjectInputStream` and does
+  not reflect on untrusted input.
+- Deterministic time. The detection instant comes from an injected `Clock`; the domain never reads the
+  wall clock.
+
+Not defended:
+
+- Kafka transport security, authentication and authorisation, which are configured on the client the
+  caller builds, not by this library.
+- Encryption at rest of the state store or the topics.
+- Log confidentiality. `ConsoleAlertPublisher` prints the card id, transaction id and evidence (which
+  includes amounts) to the `PrintStream` it is given.
+- Denial of service. Per-card history is capped at 100 entries with a 10-minute retention window, but
+  the size and rate of incoming records are the caller's responsibility.
+- Proof of sender. The codecs validate format only; they do not authenticate the producer.
 
 ## Publishing
 
