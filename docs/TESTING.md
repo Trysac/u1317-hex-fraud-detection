@@ -3,32 +3,50 @@
 ## Running
 
 ```sh
-mvn test                  # JUnit 5 and jqwik tests, with a JaCoCo report in target/site/jacoco/
-java scripts/Check.java   # every gate, as CI and the factory run it
+mvn test
 ```
+
+Runs the JUnit 5 and jqwik suites and the `TopologyTestDriver` integration tests. No network, no
+live Kafka and no Docker are needed.
 
 ## Policy
 
-- Line coverage of the library (measured by JaCoCo) must stay at or above 80 %; the gate fails
-  below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`assertThrows`) and their messages.
-- Property tests (jqwik `@Property`) state invariants such as idempotence or round trips.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+- Tests exercise the public API and assert every observable effect: returned values, published
+  alerts, thrown exceptions (`assertThrows`) and their messages.
+- Property tests (`net.jqwik.api.@Property`) state invariants over random input.
+- Determinism: the `Clock` is injected, Kafka Streams runs through `TopologyTestDriver`, and no test
+  depends on the wall clock or on test order.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Tag the test class or method
-  with `@Tag("conformance")`; Surefire excludes the tag unless `scripts/Check.java` runs with
-  `FABRICA_CI=1`, while the lint gate always compiles it. The CI `conformance` job sets
-  `FABRICA_CI=1` and runs the full suite. Tools are installed by the optional
-  `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned SHA-256), and
-  tests skip cleanly (`Assumptions.assumeTrue`) when their tool is missing.
+A single local tier. Every test runs under `mvn test`; there are no Docker- or service-backed tests
+in the repository.
 
 ## Layout
 
-Tests live in `src/test/java/` in the library's package, one `*Test.java` class per area.
-Fixtures and golden files go in `src/test/resources/fixtures/`.
+Tests live under `src/test/java/io/github/trysac/hex_fraud_detection/`:
+
+- `domain/AmountRuleTest.java` — threshold boundary (`1000.01` flagged, `1000.00` and `999.99` not),
+  invalid threshold, null arguments.
+- `domain/RuleSettingsTest.java` — accepts a positive limit and window; rejects zero/negative limit and
+  zero/negative/null window.
+- `domain/PatternRuleTest.java` — test charge then large charge within 10 minutes; 11 minutes later;
+  non-small first charge; non-large second charge; test charge after the large charge; other cards;
+  invalid settings; null arguments.
+- `domain/FraudAlertTest.java` — builds an alert from a violation; rejects blank fields, evidence over
+  200 characters and a null instant; `RuleViolation` invariants.
+- `domain/RulesPropertiesTest.java` — jqwik properties: `AmountRule` flags exactly the amounts above
+  the threshold, `VelocityRule` flags exactly at the limit.
+- `application/FraudDetectorTest.java` — one alert per flagging rule, no alert for a clean
+  transaction, null arguments; uses a hand-written `CollectingPublisher` fake of `AlertPublisher`.
+- `adapters/messaging/CodecsTest.java` — transaction and alert round trips; null, too-long (513),
+  wrong field count and malformed number error paths.
+- `adapters/messaging/FraudDetectionTopologyTest.java` — with `TopologyTestDriver`: expected topic
+  names, one alert per flagged transaction, an event out of order by 30 seconds, amount and pattern
+  detection through the topology, and the 100-entry per-card history cap.
+- `adapters/console/ConsoleAlertPublisherTest.java` — prints the alert line, rejects null arguments.
+- `bootstrap/FraudDetectionFactoryTest.java` — default rules in order, wiring of the use case and the
+  topology, null use case.
+- `architecture/LayerRulesTest.java` — ArchUnit rules over the main sources: domain free of frameworks
+  and JDK-only, application depends only on the domain, core never calls adapters, ports are
+  interfaces; test classes are excluded from the analysis.
