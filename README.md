@@ -57,12 +57,10 @@ objects that reject a non-positive limit with `IllegalArgumentException`.
   `topology(FraudDetector)`.
 - `Codecs` (`adapters.messaging`) — `encodeTransaction`/`decodeTransaction`,
   `encodeAlert`/`decodeAlert` for the pipe-separated wire format.
-- `Text.normalize` — trims and lower-cases, throwing `BlankInputException` on blank input.
 
 Errors: constructors and codecs throw `IllegalArgumentException` (or `NullPointerException` for null
 arguments) with a fixed message, for example `transactionId must not be blank`, `amount must be
-positive`, `expected 4 fields, got 3`, `encoded record exceeds 512 characters`. `BlankInputException`
-extends `IllegalArgumentException`.
+positive`, `expected 4 fields, got 3`, `encoded record exceeds 512 characters`.
 
 Limits: identifiers at most 64 characters; evidence and violations at most 200 characters; encoded
 topic records at most 512 characters; per-card Kafka history at most 100 entries with 10-minute
